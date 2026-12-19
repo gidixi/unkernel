@@ -16,6 +16,28 @@ Obiettivo dell'immagine:
 > tool ELF Linux, bash, symlink e circa 5-10 GiB liberi in WSL; da Windows nativo
 > (PowerShell/MSYS) `setup.sh` non funziona.
 
+### Trappole del host Windows/WSL (tutte incontrate il 2026-12-19)
+
+- **CRLF**: gli script `syzi/*.sh` e `setup.sh` nel repo Windows hanno fine linea
+  CRLF; eseguirli con `bash syzi/x.sh` o `tr -d '\r' < syzi/x.sh | bash`, altrimenti
+  falliscono con `env: bash\r` / `set: pipefail: invalid option name`.
+- **Symlink `vendor`**: se si vuole l'output su un altro disco (es. `E:\data\build`),
+  il symlink deve puntare al percorso **WSL** (`/mnt/e/data/build/vendor`), non a
+  quello Windows (`/e/...`): con il percorso sbagliato risolve a un percorso morto
+  e `curl` fallisce su `vendor/downloads/...part`.
+- **Cache Zig su drvfs**: `zig build` fallisce con `AccessDenied` rinominando dentro
+  `.zig-cache` su `/mnt/...`. Spostare entrambe le cache su FS WSL nativo:
+  `ln -sfn /home/$USER/kwzigcache .zig-cache` e `ZIG_GLOBAL_CACHE_DIR=/home/$USER/kwglobal`.
+- **Symlink del tree kernel**: se `vendor/src/linux-wasm-kernel` è stato clonato su
+  Windows, i symlink tracciati (es. `guest/.../bin/bun -> ../shim`) diventano file di
+  testo e `install_tree` fallisce con "has no header block". In WSL:
+  `git config core.symlinks true` + rm dei path `120000` + `git checkout -- .`.
+- **Volume case-insensitive**: su `/mnt/e` le coppie di path che differiscono solo per
+  le maiuscole (`net/netfilter/xt_DSCP.c` vs `xt_dscp.c`, ecc.) collidono: `git status`
+  nel tree kernel resta sempre "sporco" e il gate di `apply-custom.sh` fallisce.
+  Workaround: copia dello script con il primo gate a `false` e il secondo a `true`
+  (il commit e l'export delle patch funzionano comunque).
+
 ## 1. Preparare WSL2 (PowerShell come amministratore)
 
 ```powershell
@@ -95,6 +117,12 @@ Cosa cambia:
     `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_USER_NS=y` (già in `kw_defconfig`)
 - `kernel/build.sh`: default `KBUILD_BUILD_USER=sandbox`, `KBUILD_BUILD_HOST=localhost`
   e cmdline del bundle `... lockdown=integrity` (già modificato nel fork);
+- `Makefile`: `filechk_kernel.release = echo $(KERNELVERSION)`: in questo tree
+  `KERNELRELEASE` si legge solo da `include/config/kernel.release`, scritto da
+  `setlocalversion`; con `setlocalversion` vuoto senza questo fix `UTS_RELEASE`
+  resta vuoto (`uname -r` e `/proc/version` senza versione);
+- `kw_defconfig`/`kw_smp.config`: via le righe `CONFIG_NFT_*` e `CONFIG_IP_NF_*`,
+  che Kconfig scarta con netfilter spento e facevano fallire `check_config`;
 - il nome build `linux-<versione>-syzi` viene impostato da `syzi/build-custom.sh`
   tramite `KBUILD_BUILD_VERSION` (e usato come `KBUILD_BUILD_HOST`):
   banner `#linux-7.3.8-syzi`, `/proc/version` `(syzi@linux-7.3.8-syzi)`,
@@ -156,6 +184,9 @@ Attesi (esempio con versione reale 7.3.8):
 - `/proc/version` `Linux version 7.3.8 (syzi@linux-7.3.8-syzi) ... #linux-7.3.8-syzi SMP ...`
 - `/proc/sys/kernel/osrelease` e `/proc/sys/kernel/version` coerenti (`7.3.8`, build name)
 - nessun `unkernel@unkernel`; la versione non è fingerata
+- hostname `sandbox`: oltre a `CONFIG_DEFAULT_HOSTNAME`, il guest rc
+  (`guest/base/rootfs/usr/lib/kw/rc`) cadeva su `unkernel` quando `/etc/hostname`
+  è vuoto o `localhost`; il fallback è ora `sandbox`
 - `ptrace_scope` presente (Yama); per attivarlo a runtime: `echo 1 > /proc/sys/kernel/yama/ptrace_scope`
   (da init root; con lockdown default resta `none` finché non si passa `lockdown=integrity`
   o `confidentiality` sulla cmdline del bundle).
