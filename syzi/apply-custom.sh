@@ -27,17 +27,9 @@ from pathlib import Path
 
 ksrc = Path(sys.argv[1])
 
-mk = ksrc / "Makefile"
-text = mk.read_text()
-for key, val in (("VERSION", "6"), ("PATCHLEVEL", "1"), ("SUBLEVEL", "0")):
-    text, n = re.subn(rf"(?m)^{key}\s*=.*$", f"{key} = {val}", text, count=1)
-    if n != 1:
-        raise SystemExit(f"Makefile: {key} non trovato")
-text, n = re.subn(r"(?m)^EXTRAVERSION\s*=.*$", "EXTRAVERSION =", text, count=1)
-if n != 1:
-    raise SystemExit("Makefile: EXTRAVERSION non trovato")
-mk.write_text(text)
-
+# La versione del kernel resta quella reale (Makefile non toccato: 7.3.8).
+# Togliamo solo il suffisso git (+/hash) da setlocalversion, cosi' uname -r
+# e' esattamente la versione reale del kernel base.
 sv = ksrc / "scripts/setlocalversion"
 sv.write_text("#!/bin/sh\nexit 0\n")
 os.chmod(sv, 0o755)
@@ -67,13 +59,13 @@ for line in (
             ct += "\n"
         ct += line + "\n"
 cfg.write_text(ct)
-print("kernel files modified: Makefile, scripts/setlocalversion, arch/wasm/configs/kw_defconfig")
+print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig")
 PY
 
 if [ -n "$(git -C "$ksrc" status --porcelain)" ]; then
-  git -C "$ksrc" add Makefile scripts/setlocalversion arch/wasm/configs/kw_defconfig
+  git -C "$ksrc" add scripts/setlocalversion arch/wasm/configs/kw_defconfig
   git -C "$ksrc" -c user.name=syzi -c user.email=syzi@localhost \
-    commit -m "syzi: 6.1.0 sandbox release and Yama/lockdown LSM" >/dev/null
+    commit -m "syzi: clean release suffix and Yama/lockdown LSM" >/dev/null
   echo "commit creato in $ksrc (kw-arm64-user)"
 else
   echo "modifiche kernel già presenti: nessun nuovo commit"

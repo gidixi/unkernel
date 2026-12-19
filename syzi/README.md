@@ -1,8 +1,10 @@
 # Ricetta: kernel unkernel custom per syzi-server
 
 Obiettivo dell'immagine:
-- `uname`/`/proc/version`/`dmesg` coerenti con un kernel generico **`6.1.0`**
-  (niente `7.3.8+`, niente `unkernel@unkernel`);
+- versione kernel **reale** (quella del Makefile Linux del tree, es. `7.3.8`),
+  senza suffisso git `+`/hash e senza fingerare un'altra versione;
+- nome build **`linux-<versione>-syzi`** (es. `linux-7.3.8-syzi`) in
+  `uname -v`/`/proc/version` e come nome dell'artefatto;
 - hostname di default nel kernel `sandbox` (non `unkernel`);
 - LSM **Yama** e **lockdown** abilitati, oltre a `seccomp`/`landlock`/`user_ns`
   già presenti in `kw_defconfig`;
@@ -72,13 +74,15 @@ Tempo: 15-40 min a seconda del PC. Output atteso: `kernel/build.sh all` e
 ```bash
 ./syzi/apply-custom.sh
 git add kernel/patches/linux
-git commit -m "syzi: kernel 6.1.0 sandbox identity, Yama and lockdown LSM"
+git commit -m "syzi: kernel real version + linux-<ver>-syzi build name and LSM hardening"
 git push origin main
 ```
 
 Cosa cambia:
-- `Makefile`: `VERSION=6`, `PATCHLEVEL=1`, `SUBLEVEL=0`, `EXTRAVERSION=` (release `6.1.0`);
-- `scripts/setlocalversion`: output vuoto (niente suffisso `+` o hash git);
+- `Makefile` **non** viene modificato: la versione resta quella reale del
+  kernel base (es. `7.3.8`);
+- `scripts/setlocalversion`: output vuoto (niente suffisso `+` o hash git,
+  quindi `uname -r` = versione reale esatta);
 - `arch/wasm/configs/kw_defconfig`:
   - `CONFIG_DEFAULT_HOSTNAME="sandbox"`
   - `CONFIG_SECURITY_YAMA=y`
@@ -90,14 +94,17 @@ Cosa cambia:
   - restano attivi `CONFIG_SECCOMP=y`, `CONFIG_SECCOMP_FILTER=y`,
     `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_USER_NS=y` (già in `kw_defconfig`)
 - `kernel/build.sh`: default `KBUILD_BUILD_USER=sandbox`, `KBUILD_BUILD_HOST=localhost`
-  e cmdline del bundle `... lockdown=integrity` (già modificato nel fork;
-  nessun `unkernel@unkernel` nel banner).
+  e cmdline del bundle `... lockdown=integrity` (già modificato nel fork);
+- il nome build `linux-<versione>-syzi` viene impostato da `syzi/build-custom.sh`
+  tramite `KBUILD_BUILD_VERSION` (e usato come `KBUILD_BUILD_HOST`):
+  banner `#linux-7.3.8-syzi`, `/proc/version` `(syzi@linux-7.3.8-syzi)`,
+  timestamp fisso `Sat Jan 1 00:00:00 UTC 2022`.
 
 ### Configurazioni di sicurezza coperte
 
 | Livello | Configurazione | Dove |
 |---|---|---|
-| Identità kernel | `uname(2)`/`/proc/version`/`/proc/sys/kernel/version`/`dmesg` → `6.1.0`, hostname `sandbox`, niente `7.3.8+`/`unkernel@unkernel` | patch kernel in `kernel/patches/linux/` + `apply-custom.sh` |
+| Identità kernel | versione **reale** (`uname -r` = `7.3.8`), build name `linux-7.3.8-syzi` in `uname -v`/`/proc/version`, hostname `sandbox`, niente suffisso `+`/`unkernel@unkernel` | patch kernel in `kernel/patches/linux/` + `apply-custom.sh` + `build-custom.sh` |
 | LSM | Yama (`ptrace_scope`), lockdown (`lockdown=integrity`), Landlock | `kw_defconfig` + cmdline bundle |
 | Seccomp | `CONFIG_SECCOMP_FILTER` (già nel kernel) + helper statico | `syzi/confine.c` → `syzi/build-confine.sh` → `syzi/confine-aarch64` |
 | NoNewPrivs | `prctl(PR_SET_NO_NEW_PRIVS)` + filtro syscall | `syzi/confine.c` |
@@ -125,12 +132,15 @@ in `vendor/src/linux-wasm-kernel`, rifai commit e `./kernel/build.sh patches`.
 ```
 
 Lo script:
-- esporta `KBUILD_BUILD_USER=sandbox` / `KBUILD_BUILD_HOST=localhost`;
+- legge la versione reale da `vendor/src/linux-wasm-kernel/Makefile` e imposta
+  `KBUILD_BUILD_VERSION=linux-<versione>-syzi`, `KBUILD_BUILD_HOST=linux-<versione>-syzi`,
+  `KBUILD_BUILD_USER=syzi`, timestamp fisso;
 - rimuove `vendor/build/kernel` e `vendor/build/kernel-smp` (nuova release/LSM);
 - esegue `kernel/build.sh kernel`, `smp`, `base`;
-- stampa path e sha256 di `vendor/build/bundle/unkernel.wasm`.
+- stampa path e sha256 di `vendor/build/bundle/unkernel.wasm` e crea
+  l'alias `vendor/build/bundle/linux-<versione>-syzi.wasm`.
 
-Output: `vendor/build/bundle/unkernel.wasm`.
+Output: `vendor/build/bundle/unkernel.wasm` / `linux-<versione>-syzi.wasm`.
 
 ## 5. Verifica nel guest
 
@@ -139,11 +149,11 @@ node js/cli.ts --distro alpine --timeout 60 \
   --input '{15}uname -a; cat /proc/version; cat /proc/sys/kernel/osrelease; cat /proc/sys/kernel/version; hostname; grep -E "^(Cap|NoNewPrivs|Seccomp)" /proc/self/status; cat /proc/sys/kernel/yama/ptrace_scope 2>&1; dmesg 2>&1 | head -3\n{4}poweroff\n'
 ```
 
-Attesi:
-- `Linux sandbox 6.1.0 #... SMP ... (sandbox@localhost) aarch64 GNU/Linux`
-- `/proc/version` `Linux version 6.1.0 (sandbox@localhost) ...`
-- `/proc/sys/kernel/osrelease` `6.1.0`
-- nessun `7.3.8+` / `unkernel@unkernel`
+Attesi (esempio con versione reale 7.3.8):
+- `Linux sandbox 7.3.8 #linux-7.3.8-syzi SMP ... aarch64 GNU/Linux`
+- `/proc/version` `Linux version 7.3.8 (syzi@linux-7.3.8-syzi) ... #linux-7.3.8-syzi SMP ...`
+- `/proc/sys/kernel/osrelease` e `/proc/sys/kernel/version` coerenti (`7.3.8`, build name)
+- nessun `unkernel@unkernel`; la versione non è fingerata
 - `ptrace_scope` presente (Yama); per attivarlo a runtime: `echo 1 > /proc/sys/kernel/yama/ptrace_scope`
   (da init root; con lockdown default resta `none` finché non si passa `lockdown=integrity`
   o `confidentiality` sulla cmdline del bundle).
