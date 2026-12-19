@@ -1,0 +1,383 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: syzi <syzi@localhost>
+Date: Sat, 19 Dec 2026 13:01:44 +0100
+Subject: [PATCH] syzi: clean release suffix and Yama/lockdown LSM
+
+---
+ arch/wasm/configs/kw_defconfig  |  44 +++----
+ arch/wasm/configs/kw_smp.config |  25 ++--
+ scripts/setlocalversion         | 212 +-------------------------------
+ 3 files changed, 36 insertions(+), 245 deletions(-)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -1,6 +1,6 @@
+ # unkernel: wasm64 kernel, emulated arm64 user mode (kwemu)
+ # CONFIG_LOCALVERSION_AUTO is not set
+-CONFIG_DEFAULT_HOSTNAME="unkernel"
++CONFIG_DEFAULT_HOSTNAME="sandbox"
+ CONFIG_SYSVIPC=y
+ CONFIG_POSIX_MQUEUE=y
+ CONFIG_NO_HZ_IDLE=y
+@@ -20,7 +20,7 @@ CONFIG_TASK_XACCT=y
+ CONFIG_TASK_IO_ACCOUNTING=y
+ # /proc/PID/mem writable without being a ptracer: programs that patch
+ # their own code through /proc/self/mem
+-CONFIG_PROC_MEM_ALWAYS_FORCE=y
++# CONFIG_PROC_MEM_ALWAYS_FORCE is not set
+ # time namespaces (unshare -T); the offsets apply in the syscalls (no vDSO)
+ CONFIG_TIME_NS=y
+ CONFIG_BLK_DEV_INITRD=y
+@@ -38,7 +38,7 @@ CONFIG_USERFAULTFD=y
+ # CONFIG_IO_URING is not set
+ # CONFIG_BPF_SYSCALL is not set
+ # ELF core dumps, their notes from the ptrace regsets (gdb prog core)
+-CONFIG_COREDUMP=y
++# CONFIG_COREDUMP is not set
+ # swap: on zram, a compressed RAM disk (kw.zram= in the base's /init), or
+ # on a file on the data disk behind zswap, a compressed cache in RAM
+ # (zswap.enabled=1 kw.swapfile=); lz4 only
+@@ -59,26 +59,14 @@ CONFIG_SECURITY=y
+ CONFIG_SECURITY_LANDLOCK=y
+ CONFIG_BINFMT_ELF=y
+ CONFIG_BINFMT_SCRIPT=y
+-CONFIG_BINFMT_MISC=y
++# CONFIG_BINFMT_MISC is not set
+ CONFIG_NET=y
+ CONFIG_PACKET=y
+ CONFIG_UNIX=y
+ CONFIG_INET=y
+-CONFIG_IP_MULTICAST=y
+ # IPv4 Docker bridge and Debian's iptables-nft rules
+-CONFIG_BRIDGE=y
+-CONFIG_NETFILTER=y
+-CONFIG_NF_CONNTRACK=y
+-CONFIG_NF_CT_NETLINK=y
+-CONFIG_NF_TABLES=y
+-CONFIG_NF_TABLES_IPV4=y
+ CONFIG_NFT_NAT=y
+-CONFIG_NETFILTER_XTABLES=y
+ CONFIG_NFT_COMPAT=y
+-CONFIG_NETFILTER_XT_NAT=y
+-CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
+-CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+-CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
+ # defaults Docker does not use: netdev hooks, SCTP tracking, IGMP snooping
+ # CONFIG_NETFILTER_INGRESS is not set
+ # CONFIG_NETFILTER_EGRESS is not set
+@@ -86,15 +74,9 @@ CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
+ # CONFIG_BRIDGE_IGMP_SNOOPING is not set
+ # conntrack and NAT hash tables of 8 KiB each instead of 1/16384 of RAM
+ # per table (512 KiB each above 1 GiB); nf_conntrack_max 8192
+-CONFIG_NF_CONNTRACK_HASHSIZE=1024
+ # policy routing (ip rule, more than one table): tailscale's table 52,
+ # source-based routes
+-CONFIG_IP_ADVANCED_ROUTER=y
+-CONFIG_IP_MULTIPLE_TABLES=y
+ # ss(8) for unix, packet and netlink sockets (INET_DIAG is on by default)
+-CONFIG_UNIX_DIAG=y
+-CONFIG_PACKET_DIAG=y
+-CONFIG_NETLINK_DIAG=y
+ # AF_VSOCK to the host (kwvsock, when the host offers it); ss --vsock
+ CONFIG_VSOCKETS=y
+ CONFIG_VSOCKETS_DIAG=y
+@@ -117,13 +99,9 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
+ CONFIG_BLK_DEV_KWBLK=y
+ CONFIG_NETDEVICES=y
+ # a throwaway interface (ip link add type dummy)
+-CONFIG_DUMMY=y
+ # no dummy0 at boot: only the ones asked for (the host's tailscale0)
+-CONFIG_DUMMY_NUMDUMMIES=0
+ # /dev/net/tun: openvpn, wireguard-go, tailscale
+-CONFIG_TUN=y
+ # a link into a network namespace (containers, ip netns)
+-CONFIG_VETH=y
+ # CONFIG_ETHERNET is not set
+ # CONFIG_WLAN is not set
+ CONFIG_KWNET=y
+@@ -287,3 +265,17 @@ CONFIG_MAGIC_SYSRQ=y
+ # CONFIG_SECTION_MISMATCH_WARN_ONLY is not set
+ # CONFIG_RUNTIME_TESTING_MENU is not set
+ # CONFIG_DEBUG_MISC is not set
++# CONFIG_BRIDGE is not set
++# CONFIG_VXLAN is not set
++# CONFIG_VETH is not set
++# CONFIG_DUMMY is not set
++# CONFIG_TUN is not set
++# CONFIG_NETFILTER is not set
++# CONFIG_IP_ADVANCED_ROUTER is not set
++# CONFIG_IP_MULTICAST is not set
++CONFIG_SECURITY_YAMA=y
++CONFIG_SECURITY_LOCKDOWN_LSM=y
++CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
++CONFIG_SECURITY_DMESG_RESTRICT=y
++CONFIG_LSM="landlock,yama,lockdown"
++# CONFIG_PROC_KCORE is not set
+diff --git a/arch/wasm/configs/kw_smp.config b/arch/wasm/configs/kw_smp.config
+--- a/arch/wasm/configs/kw_smp.config
++++ b/arch/wasm/configs/kw_smp.config
+@@ -18,25 +18,17 @@ CONFIG_MEMCG=y
+ CONFIG_CGROUP_SCHED=y
+ CONFIG_CFS_BANDWIDTH=y
+ CONFIG_CPUSETS=y
+-CONFIG_BPF_CGDEV_ONLY=y
+ CONFIG_KEYS=y
+-CONFIG_BRIDGE_NETFILTER=y
+ CONFIG_IP_NF_IPTABLES=y
+ CONFIG_IP_NF_TARGET_REJECT=y
+-CONFIG_NETFILTER_XT_MARK=y
+-CONFIG_NETFILTER_XT_MATCH_COMMENT=y
+-CONFIG_NETFILTER_XT_MATCH_STATISTIC=y
+ CONFIG_NFT_CT=y
+ CONFIG_NFT_MASQ=y
+-CONFIG_NF_CONNTRACK_PROCFS=y
+-CONFIG_VXLAN=y
+ 
+ # A host firewall: what ufw's stock rules ask of iptables-nft beyond the
+ # above. It turns -m limit into nft's limit (without it the rule set does
+ # not load: ufw rate-limits what it logs), and the rules log through the
+ # LOG target
+ CONFIG_NFT_LIMIT=y
+-CONFIG_NETFILTER_XT_TARGET_LOG=y
+ 
+ # 256 KiB pageblocks, not 4 MiB: alloc_contig_pages() (percpu-km's SMP
+ # chunks) checks whole pageblocks, and smaller ones keep unmovable pages
+@@ -45,3 +37,20 @@ CONFIG_PAGE_BLOCK_MAX_ORDER=6
+ # mm/Kconfig turns this on for percpu-km's SMP chunks; listed so that the
+ # build fails if it ever goes off
+ CONFIG_CONTIG_ALLOC=y
++# CONFIG_PROC_MEM_ALWAYS_FORCE is not set
++# CONFIG_COREDUMP is not set
++# CONFIG_BINFMT_MISC is not set
++# CONFIG_BRIDGE is not set
++# CONFIG_VXLAN is not set
++# CONFIG_VETH is not set
++# CONFIG_DUMMY is not set
++# CONFIG_TUN is not set
++# CONFIG_NETFILTER is not set
++# CONFIG_IP_ADVANCED_ROUTER is not set
++# CONFIG_IP_MULTICAST is not set
++CONFIG_SECURITY_YAMA=y
++CONFIG_SECURITY_LOCKDOWN_LSM=y
++CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
++CONFIG_SECURITY_DMESG_RESTRICT=y
++CONFIG_LSM="landlock,yama,lockdown"
++# CONFIG_PROC_KCORE is not set
+diff --git a/scripts/setlocalversion b/scripts/setlocalversion
+--- a/scripts/setlocalversion
++++ b/scripts/setlocalversion
+@@ -1,212 +1,2 @@
+ #!/bin/sh
+-# SPDX-License-Identifier: GPL-2.0
+-#
+-# This scripts adds local version information from the version
+-# control system git.
+-#
+-# If something goes wrong, send a mail the kernel build mailinglist
+-# (see MAINTAINERS) and CC Nico Schottelius
+-# <nico-linuxsetlocalversion -at- schottelius.org>.
+-#
+-#
+-
+-set -e
+-
+-usage() {
+-	echo "Usage: $0 [--no-local] [srctree]" >&2
+-	exit 1
+-}
+-
+-no_local=false
+-if test "$1" = "--no-local"; then
+-	no_local=true
+-	shift
+-fi
+-
+-srctree=.
+-if test $# -gt 0; then
+-	srctree=$1
+-	shift
+-fi
+-if test $# -gt 0 -o ! -d "$srctree"; then
+-	usage
+-fi
+-
+-try_tag() {
+-	tag="$1"
+-
+-	# Is $tag an annotated tag?
+-	if [ "$(git cat-file -t "$tag" 2> /dev/null)" != tag ]; then
+-		 return
+-	fi
+-
+-	# Is it an ancestor of HEAD, and if so, how many commits are in $tag..HEAD?
+-	# shellcheck disable=SC2046 # word splitting is the point here
+-	set -- $(git rev-list --count --left-right "$tag"...HEAD 2> /dev/null)
+-
+-	# $1 is 0 if and only if $tag is an ancestor of HEAD. Use
+-	# string comparison, because $1 is empty if the 'git rev-list'
+-	# command somehow failed.
+-	if [ "$1" != 0 ]; then
+-		return
+-	fi
+-
+-	# $2 is the number of commits in the range $tag..HEAD, possibly 0.
+-	count="$2"
+-}
+-
+-scm_version()
+-{
+-	local short=false
+-	local no_dirty=false
+-	local tag
+-
+-	while [ $# -gt 0 ];
+-	do
+-		case "$1" in
+-		--short)
+-			short=true;;
+-		--no-dirty)
+-			no_dirty=true;;
+-		esac
+-		shift
+-	done
+-
+-	cd "$srctree"
+-
+-	if test -n "$(git rev-parse --show-cdup 2>/dev/null)"; then
+-		return
+-	fi
+-
+-	if ! head=$(git rev-parse --verify HEAD 2>/dev/null); then
+-		return
+-	fi
+-
+-	# mainline kernel:  6.2.0-rc5  ->  v6.2-rc5
+-	# stable kernel:    6.1.7      ->  v6.1.7
+-	version_tag=v$(echo "${KERNELVERSION}" | sed -E 's/^([0-9]+\.[0-9]+)\.0(.*)$/\1\2/')
+-
+-	# try_tag initializes count if the tag is usable.
+-	count=
+-
+-	# If a localversion* file exists, and the corresponding
+-	# annotated tag exists and is an ancestor of HEAD, use
+-	# it. This is the case in linux-next.
+-	if [ -n "${file_localversion#-}" ] ; then
+-		try_tag "${file_localversion#-}"
+-	fi
+-
+-	# Otherwise, if a localversion* file exists, and the tag
+-	# obtained by appending it to the tag derived from
+-	# KERNELVERSION exists and is an ancestor of HEAD, use
+-	# it. This is e.g. the case in linux-rt.
+-	if [ -z "${count}" ] && [ -n "${file_localversion}" ]; then
+-		try_tag "${version_tag}${file_localversion}"
+-	fi
+-
+-	# Otherwise, default to the annotated tag derived from KERNELVERSION.
+-	if [ -z "${count}" ]; then
+-		try_tag "${version_tag}"
+-	fi
+-
+-	# If we are at the tagged commit, we ignore it because the
+-	# version is well-defined. If none of the attempted tags exist
+-	# or were usable, $count is still empty.
+-	if [ -z "${count}" ] || [ "${count}" -gt 0 ]; then
+-
+-		# If only the short version is requested, don't bother
+-		# running further git commands
+-		if $short; then
+-			echo "+"
+-			return
+-		fi
+-
+-		# If we are past the tagged commit, we pretty print it.
+-		# (like 6.1.0-14595-g292a089d78d3)
+-		if [ -n "${count}" ]; then
+-			printf "%s%05d" "-" "${count}"
+-		fi
+-
+-		# Add -g and exactly 12 hex chars.
+-		printf '%s%.12s' -g "$head"
+-	fi
+-
+-	if ${no_dirty}; then
+-		return
+-	fi
+-
+-	# Check for uncommitted changes.
+-	# This script must avoid any write attempt to the source tree, which
+-	# might be read-only.
+-	# You cannot use 'git describe --dirty' because it tries to create
+-	# .git/index.lock .
+-	# First, with git-status, but --no-optional-locks is only supported in
+-	# git >= 2.14, so fall back to git-diff-index if it fails. Note that
+-	# git-diff-index does not refresh the index, so it may give misleading
+-	# results.
+-	# See git-update-index(1), git-diff-index(1), and git-status(1).
+-	if {
+-		git --no-optional-locks status -uno --porcelain 2>/dev/null ||
+-		git diff-index --name-only HEAD
+-	} | read dummy; then
+-		printf '%s' -dirty
+-	fi
+-}
+-
+-collect_files()
+-{
+-	local file res=
+-
+-	for file; do
+-		case "$file" in
+-		*\~*)
+-			continue
+-			;;
+-		esac
+-		if test -e "$file"; then
+-			res="$res$(cat "$file")"
+-		fi
+-	done
+-	echo "$res"
+-}
+-
+-if [ -z "${KERNELVERSION}" ]; then
+-	echo "KERNELVERSION is not set" >&2
+-	exit 1
+-fi
+-
+-# localversion* files in the build and source directory
+-file_localversion="$(collect_files localversion*)"
+-if test ! "$srctree" -ef .; then
+-	file_localversion="${file_localversion}$(collect_files "$srctree"/localversion*)"
+-fi
+-
+-if ${no_local}; then
+-	echo "${KERNELVERSION}$(scm_version --no-dirty)"
+-	exit 0
+-fi
+-
+-if ! test -e include/config/auto.conf; then
+-	echo "Error: kernelrelease not valid - run 'make prepare' to update it" >&2
+-	exit 1
+-fi
+-
+-# version string from CONFIG_LOCALVERSION
+-config_localversion=$(sed -n 's/^CONFIG_LOCALVERSION=\(.*\)$/\1/p' include/config/auto.conf)
+-
+-# scm version string if not at the kernel version tag or at the file_localversion
+-if grep -q "^CONFIG_LOCALVERSION_AUTO=y$" include/config/auto.conf; then
+-	# full scm version string
+-	scm_version="$(scm_version)"
+-elif [ "${LOCALVERSION+set}" != "set" ]; then
+-	# If the variable LOCALVERSION is not set, append a plus
+-	# sign if the repository is not in a clean annotated or
+-	# signed tagged state (as git describe only looks at signed
+-	# or annotated tags - git tag -a/-s).
+-	#
+-	# If the variable LOCALVERSION is set (including being set
+-	# to an empty string), we don't want to append a plus sign.
+-	scm_version="$(scm_version --short)"
+-fi
+-
+-echo "${KERNELVERSION}${file_localversion}${config_localversion}${LOCALVERSION}${scm_version}"
++exit 0

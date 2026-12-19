@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: syzi <syzi@localhost>
+Date: Sat, 19 Dec 2026 14:17:16 +0100
+Subject: [PATCH] wasm: kernel.release from KERNELVERSION, setlocalversion is
+ empty
+
+---
+ Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -1392,7 +1392,7 @@ vmlinux: vmlinux.o $(KBUILD_LDS) modpost
+ $(sort $(KBUILD_LDS) $(KBUILD_VMLINUX_OBJS) $(KBUILD_VMLINUX_LIBS)): . ;
+ 
+ ifeq ($(origin KERNELRELEASE),file)
+-filechk_kernel.release = $(srctree)/scripts/setlocalversion $(srctree)
++filechk_kernel.release = echo $(KERNELVERSION)
+ else
+ filechk_kernel.release = echo $(KERNELRELEASE)
+ endif

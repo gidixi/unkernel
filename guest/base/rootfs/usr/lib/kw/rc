@@ -4,7 +4,7 @@
 # /usr/lib/kw/rc (the kw layer): the first thing a distro's init runs. The
 # base has mounted /dev, /proc, /sys, /run, /tmp and /data; this adds what
 # every distro needs on top: cgroup2, devpts, /dev/shm, /run/lock, the
-# hostname (/etc/hostname, unless it is empty or localhost: unkernel), and
+# hostname (/etc/hostname, unless it is empty or localhost: sandbox), and
 # binfmt_misc with WebAssembly modules (binary format version 1, which WASI
 # preview 1 programs are) run on the host's wasm engine through kwwasi,
 # which needs a host serving vsock port 1021 (the CLI's --wasi; prototype).
@@ -47,7 +47,7 @@ for f in 0:stdin 1:stdout 2:stderr; do [ -e /dev/${f#*:} ] || ln -s /proc/self/f
 mkdir -p -m 1777 /run/lock
 h=
 IFS= read -r h 2>/dev/null < /etc/hostname
-case $h in '' | localhost | localhost.*) h=unkernel ;; esac
+case $h in '' | localhost | localhost.*) h=sandbox ;; esac
 hostname "$h"
 echo '0 2147483647' > /proc/sys/net/ipv4/ping_group_range
 d=/proc/sys/fs/binfmt_misc
