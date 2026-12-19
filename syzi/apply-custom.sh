@@ -34,36 +34,74 @@ sv = ksrc / "scripts/setlocalversion"
 sv.write_text("#!/bin/sh\nexit 0\n")
 os.chmod(sv, 0o755)
 
-cfg = ksrc / "arch/wasm/configs/kw_defconfig"
-ct = cfg.read_text()
-ct = ct.replace('CONFIG_DEFAULT_HOSTNAME="unkernel"', 'CONFIG_DEFAULT_HOSTNAME="sandbox"')
-# hardening: elimina opzioni discusse (self /proc/mem forzato, core dump, binfmt_misc)
-for old, new in (
-    ("CONFIG_PROC_MEM_ALWAYS_FORCE=y", "# CONFIG_PROC_MEM_ALWAYS_FORCE is not set"),
-    ("CONFIG_COREDUMP=y", "# CONFIG_COREDUMP is not set"),
-    ("CONFIG_BINFMT_MISC=y", "# CONFIG_BINFMT_MISC is not set"),
-):
-    if old in ct:
-        ct = ct.replace(old, new)
-    elif new not in ct:
-        if not ct.endswith("\n"):
-            ct += "\n"
-        ct += new + "\n"
-for line in (
-    "CONFIG_SECURITY_YAMA=y",
-    "CONFIG_SECURITY_LOCKDOWN_LSM=y",
-    'CONFIG_LSM="landlock,yama,lockdown"',
-):
-    if line not in ct.splitlines():
-        if not ct.endswith("\n"):
-            ct += "\n"
-        ct += line + "\n"
-cfg.write_text(ct)
-print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig")
+def edit_config(path, harden):
+    ct = path.read_text()
+    ct = ct.replace('CONFIG_DEFAULT_HOSTNAME="unkernel"', 'CONFIG_DEFAULT_HOSTNAME="sandbox"')
+    for old, new in (
+        ("CONFIG_PROC_MEM_ALWAYS_FORCE=y", "# CONFIG_PROC_MEM_ALWAYS_FORCE is not set"),
+        ("CONFIG_COREDUMP=y", "# CONFIG_COREDUMP is not set"),
+        ("CONFIG_BINFMT_MISC=y", "# CONFIG_BINFMT_MISC is not set"),
+    ):
+        if old in ct:
+            ct = ct.replace(old, new)
+        elif new not in ct:
+            if not ct.endswith("\n"):
+                ct += "\n"
+            ct += new + "\n"
+    if harden:
+        # Network hardening: niente bridge/VXLAN/VETH/DUMMY/TUN/netfilter/Docker
+        # networking (il filtro egress resta nel gateway Wisp host-side). KEEP
+        # CONFIG_NET, INET, UNIX, PACKET (DHCP/raw init), KWNET, KWVSOCK (se
+        # serve alla console/exec: vedi README).
+        out = []
+        for line in ct.splitlines():
+            if line.startswith((
+                "CONFIG_NF_", "CONFIG_NETFILTER", "CONFIG_BRIDGE", "CONFIG_VXLAN",
+                "CONFIG_VETH", "CONFIG_DUMMY", "CONFIG_TUN", "CONFIG_IP_ADVANCED_ROUTER",
+                "CONFIG_IP_MULTIPLE_TABLES", "CONFIG_IP_MULTICAST", "CONFIG_UNIX_DIAG",
+                "CONFIG_PACKET_DIAG", "CONFIG_NETLINK_DIAG", "CONFIG_BPF_CGDEV_ONLY",
+            )):
+                continue
+            out.append(line)
+        ct = "\n".join(out) + "\n"
+        for disabled in (
+            "CONFIG_BRIDGE", "CONFIG_VXLAN", "CONFIG_VETH", "CONFIG_DUMMY", "CONFIG_TUN",
+            "CONFIG_NETFILTER", "CONFIG_IP_ADVANCED_ROUTER", "CONFIG_IP_MULTICAST",
+        ):
+            line = f"# {disabled} is not set"
+            if line not in ct.splitlines() and f"{disabled}=y" not in ct:
+                ct += line + "\n"
+        for line in (
+            "CONFIG_SECURITY_YAMA=y",
+            "CONFIG_SECURITY_LOCKDOWN_LSM=y",
+            "CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y",
+            "CONFIG_SECURITY_DMESG_RESTRICT=y",
+            'CONFIG_LSM="landlock,yama,lockdown"',
+            "# CONFIG_PROC_KCORE is not set",
+        ):
+            if line not in ct.splitlines():
+                ct += line + "\n"
+    else:
+        for line in (
+            "CONFIG_SECURITY_YAMA=y",
+            "CONFIG_SECURITY_LOCKDOWN_LSM=y",
+            "CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y",
+            "CONFIG_SECURITY_DMESG_RESTRICT=y",
+            'CONFIG_LSM="landlock,yama,lockdown"',
+            "# CONFIG_PROC_KCORE is not set",
+        ):
+            if line not in ct.splitlines():
+                ct += line + "\n"
+    path.write_text(ct)
+
+edit_config(ksrc / "arch/wasm/configs/kw_defconfig", True)
+if (ksrc / "arch/wasm/configs/kw_smp.config").exists():
+    edit_config(ksrc / "arch/wasm/configs/kw_smp.config", False)
+print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig, kw_smp.config")
 PY
 
 if [ -n "$(git -C "$ksrc" status --porcelain)" ]; then
-  git -C "$ksrc" add scripts/setlocalversion arch/wasm/configs/kw_defconfig
+  git -C "$ksrc" add scripts/setlocalversion arch/wasm/configs/kw_defconfig arch/wasm/configs/kw_smp.config
   git -C "$ksrc" -c user.name=syzi -c user.email=syzi@localhost \
     commit -m "syzi: clean release suffix and Yama/lockdown LSM" >/dev/null
   echo "commit creato in $ksrc (kw-arm64-user)"

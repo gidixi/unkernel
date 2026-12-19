@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -51,6 +52,14 @@ static struct sock_filter filter[] = {
   DENY_SYSCALL(__NR_settimeofday),
   DENY_SYSCALL(__NR_adjtimex),
   DENY_SYSCALL(__NR_clock_settime),
+  /* socket(domain, ...): solo domini locali/IP, niente AF_PACKET/AF_VSOCK/AF_ALG/ecc. */
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 6),
+  BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 4, 0),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET, 3, 0),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET6, 2, 0),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_NETLINK, 1, 0),
+  BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EACCES & SECCOMP_RET_DATA)),
   BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
 };
 
@@ -63,6 +72,7 @@ int main(int argc, char **argv) {
     perror("prctl(PR_SET_NO_NEW_PRIVS)");
     return 1;
   }
+  (void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
   struct sock_fprog prog = {
     .len = (unsigned short)(sizeof(filter) / sizeof(filter[0])),
     .filter = filter,
