@@ -111,7 +111,7 @@ Cosa cambia:
 | Hardening opzioni | niente `PROC_MEM_ALWAYS_FORCE`, `COREDUMP`, `BINFMT_MISC` | `kw_defconfig` |
 | Sysctl/proc runtime | `ptrace_scope=1`, `dmesg_restrict=1`, `kptr_restrict=2`, `hidepid=2` | `syzi/guest-init-hardening.sh` (init root del guest) |
 | Utente/workspace | uid 1000, no sudo/doas, `/workspace` confinato, snapshot rotanti, API fs confinate, mascheramento `/etc` | già nel codice `syzi-server` |
-| Rete kernel | niente BRIDGE/VETH/DUMMY/VXLAN/TUN/NETFILTER/NF_TABLES/IP_MULTICAST/advanced router; niente diag; `socket()` solo AF_UNIX/AF_INET/AF_INET6/AF_NETLINK via seccomp (blocca AF_PACKET/AF_VSOCK/ecc.); sysctl `ip_forward=0`, redirect/route off, `rp_filter=1`; egress/allowlist restano nel gateway Wisp host | `apply-custom.sh` (`kw_defconfig`), `syzi/confine.c`, `guest-init-hardening.sh` |
+| Rete kernel | niente BRIDGE/VETH/DUMMY/VXLAN/TUN/NETFILTER/NF_TABLES/IP_MULTICAST/advanced router; niente diag; `socket()` solo AF_UNIX/AF_INET/AF_INET6/AF_NETLINK via seccomp (blocca AF_PACKET/AF_VSOCK/ecc.); sysctl `ip_forward=0`, redirect/route off, `rp_filter=1`; **l'allowlist/egress restano nel gateway Wisp host-side** (il kernel non duplica la policy) | `apply-custom.sh` (`kw_defconfig` + `kw_smp.config`), `syzi/confine.c`, `guest-init-hardening.sh` |
 | Mem dump | no `/proc/kcore`, `/dev/mem`/`/dev/kmem`/`/dev/kmsg` 000, no core dump (`CONFIG_COREDUMP` off + `ulimit -c 0`), Yama `ptrace_scope=1`, seccomp blocca ptrace/process_vm_readv, `PR_SET_DUMPABLE=0` | `apply-custom.sh`, `confine.c`, `guest-init-hardening.sh` |
 | Non possibile | TPM/IMA/SEV-SNP attestation | manca hardware virtuale nel runtime WASM |
 

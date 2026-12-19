@@ -96,7 +96,7 @@ def edit_config(path, harden):
 
 edit_config(ksrc / "arch/wasm/configs/kw_defconfig", True)
 if (ksrc / "arch/wasm/configs/kw_smp.config").exists():
-    edit_config(ksrc / "arch/wasm/configs/kw_smp.config", False)
+    edit_config(ksrc / "arch/wasm/configs/kw_smp.config", True)
 print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig, kw_smp.config")
 PY
 
