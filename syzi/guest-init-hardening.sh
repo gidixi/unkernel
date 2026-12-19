@@ -20,6 +20,6 @@ echo 1 > /proc/sys/net/ipv4/icmp_echo_ignore_broadcasts 2>/dev/null || true
 echo 1 > /proc/sys/net/ipv4/tcp_syncookies 2>/dev/null || true
 echo 2 > /proc/sys/kernel/unprivileged_bpf_disabled 2>/dev/null || true
 # Mem dump devices/log
-for f in /proc/kcore /dev/mem /dev/kmem /dev/kmsg /dev/port /proc/sysrq-trigger; do
+for f in /proc/kcore /dev/mem /dev/kmem /dev/kmsg /dev/port /proc/sysrq-trigger /dev/fuse /dev/vsock /dev/kvm /dev/net/tun; do
   [ -e "$f" ] && chmod 000 "$f" 2>/dev/null || true
 done

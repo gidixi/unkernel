@@ -255,3 +255,37 @@ rm -rf vendor/build/lld22 vendor/toolchain/bin && ./kernel/build.sh toolchain
 
 Attenzione a non cancellare `vendor/src/linux-wasm-kernel` senza aver esportato
 le patch (`./kernel/build.sh patches` + commit in `kernel/patches/linux/`).
+
+## 9. Buchi ancora da chiudere / checklist
+
+Gia' nella ricetta:
+- `CONFIG_PROC_KCORE`, `CONFIG_DEVMEM`, `CONFIG_FUSE_FS`, `CONFIG_COREDUMP`,
+  `CONFIG_BINFMT_MISC`, `CONFIG_PROC_MEM_ALWAYS_FORCE`, `CONFIG_USERFAULTFD` off;
+- Yama + lockdown + Landlock + `SECURITY_DMESG_RESTRICT` + `LSM`;
+- network: bridge/veth/dummy/vxlan/tun/netfilter/nftables/diag off;
+- runtime: `/dev/mem`, `/dev/kmsg`, `/dev/fuse`, `/dev/vsock`, `/dev/kvm`,
+  `/dev/net/tun`, `/proc/kcore`, `/proc/sysrq-trigger` a `000`.
+
+Da completare (richiedono una modifica a `syzi-server`, non al wasm):
+1. **Seccomp/NoNewPrivs** — compilare `syzi/confine.c` con `syzi/build-confine.sh`,
+   copiare `confine-aarch64` nel guest (es. `/usr/local/bin/syzi-confine`, `0755`)
+   e avvolgerci i comandi/PTY in `sandbox.mjs`:
+   `syzi-confine /bin/sh -c '<comando>'`. Attesi: `Seccomp: 2`, `NoNewPrivs: 1`,
+   `Seccomp_filters: 1`, blocchi `ptrace`/`process_vm_readv`/`mount`/`unshare` e
+   domini socket non ammessi (`AF_PACKET`/`AF_VSOCK`).
+2. **Yama default `ptrace_scope=1` e `kptr_restrict=2` nel kernel** (oggi l'init li
+   imposta a runtime): dopo `./setup.sh` si possono patchare i default in
+   `security/yama/yama_lsm.c` / `kernel/kallsyms.c` e riesportare con
+   `./kernel/build.sh patches`; cosi' valgono anche se l'init non parte.
+3. **Profilo headless opzionale**: se `syzi-server` non usa graphical/audio/camera/
+   bluetooth/USB/vsock/shm/virtio, si possono spegnere in `kw_defconfig`:
+   `KWCAM`, `KWSND`, `KWBT`, `KWUSB`, `KWFB`, `KWINPUT`, `KWVIRTIO`, `KWSHM`,
+   `KWVSOCK` (e `CONFIG_USER_NS` se non serve bubblewrap). Da provare prima con
+   `node js/cli.ts` perche' `exec`/console potrebbero dipendere da vsock in alcune
+   configurazioni.
+4. **Rootfs read-only / mount 000** per credenziali: da valutare sul guest
+   (mount bind ro o rimontaggio dopo l'init); non serve per i segreti Vault pinned
+   perche' restano host-side.
+
+Dopo la build verificare: `grep -E 'Seccomp|NoNewPrivs' /proc/self/status`,
+`ls -l /dev/fuse /proc/kcore /dev/mem`, `cat /proc/sys/kernel/yama/ptrace_scope`.

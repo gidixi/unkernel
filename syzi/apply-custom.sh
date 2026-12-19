@@ -41,6 +41,8 @@ def edit_config(path, harden):
         ("CONFIG_PROC_MEM_ALWAYS_FORCE=y", "# CONFIG_PROC_MEM_ALWAYS_FORCE is not set"),
         ("CONFIG_COREDUMP=y", "# CONFIG_COREDUMP is not set"),
         ("CONFIG_BINFMT_MISC=y", "# CONFIG_BINFMT_MISC is not set"),
+        ("CONFIG_FUSE_FS=y", "# CONFIG_FUSE_FS is not set"),
+        ("CONFIG_USERFAULTFD=y", "# CONFIG_USERFAULTFD is not set"),
     ):
         if old in ct:
             ct = ct.replace(old, new)
@@ -78,6 +80,7 @@ def edit_config(path, harden):
             "CONFIG_SECURITY_DMESG_RESTRICT=y",
             'CONFIG_LSM="landlock,yama,lockdown"',
             "# CONFIG_PROC_KCORE is not set",
+            "# CONFIG_DEVMEM is not set",
         ):
             if line not in ct.splitlines():
                 ct += line + "\n"
@@ -89,6 +92,7 @@ def edit_config(path, harden):
             "CONFIG_SECURITY_DMESG_RESTRICT=y",
             'CONFIG_LSM="landlock,yama,lockdown"',
             "# CONFIG_PROC_KCORE is not set",
+            "# CONFIG_DEVMEM is not set",
         ):
             if line not in ct.splitlines():
                 ct += line + "\n"
