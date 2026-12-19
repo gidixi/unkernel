@@ -26,6 +26,9 @@ import os, re, sys
 from pathlib import Path
 
 ksrc = Path(sys.argv[1])
+headless = os.environ.get("SYZI_HEADLESS", "").lower() in ("1", "true", "yes")
+no_userns = os.environ.get("SYZI_NO_USER_NS", "").lower() in ("1", "true", "yes")
+no_sysrq = os.environ.get("SYZI_NO_SYSRQ", "").lower() in ("1", "true", "yes")
 
 # La versione del kernel resta quella reale (Makefile non toccato: 7.3.8).
 # Togliamo solo il suffisso git (+/hash) da setlocalversion, cosi' uname -r
@@ -50,6 +53,30 @@ def edit_config(path, harden):
             if not ct.endswith("\n"):
                 ct += "\n"
             ct += new + "\n"
+    if no_userns:
+        if "CONFIG_USER_NS=y" in ct:
+            ct = ct.replace("CONFIG_USER_NS=y", "# CONFIG_USER_NS is not set")
+        if "# CONFIG_USER_NS is not set" not in ct:
+            ct += "# CONFIG_USER_NS is not set\n"
+    if no_sysrq:
+        if "CONFIG_MAGIC_SYSRQ=y" in ct:
+            ct = ct.replace("CONFIG_MAGIC_SYSRQ=y", "# CONFIG_MAGIC_SYSRQ is not set")
+        if "# CONFIG_MAGIC_SYSRQ is not set" not in ct:
+            ct += "# CONFIG_MAGIC_SYSRQ is not set\n"
+    if harden and headless:
+        # Profilo headless opzionale: rimuove driver grafici/audio/video/bt/usb/
+        # input/virtio/shm/vsock. Non include NET/INET/UNIX/PACKET/KWNET.
+        drop_prefixes = (
+            "CONFIG_BT", "CONFIG_SOUND", "CONFIG_SND", "CONFIG_USB", "CONFIG_FB",
+            "CONFIG_DRM", "CONFIG_INPUT", "CONFIG_MEDIA", "CONFIG_VIDEO_KWCAM",
+            "CONFIG_HID", "CONFIG_VIDEO_DEV", "CONFIG_V4L", "CONFIG_KWCAM",
+            "CONFIG_KWSND", "CONFIG_KWBT", "CONFIG_KWUSB", "CONFIG_KWVIRTIO",
+            "CONFIG_KWSHM", "CONFIG_KWVSOCK", "CONFIG_KWFB", "CONFIG_KWINPUT",
+        )
+        ct = "\n".join(
+            line for line in ct.splitlines()
+            if not line.startswith(drop_prefixes)
+        ) + "\n"
     if harden:
         # Network hardening: niente bridge/VXLAN/VETH/DUMMY/TUN/netfilter/Docker
         # networking (il filtro egress resta nel gateway Wisp host-side). KEEP
@@ -101,13 +128,40 @@ def edit_config(path, harden):
 edit_config(ksrc / "arch/wasm/configs/kw_defconfig", True)
 if (ksrc / "arch/wasm/configs/kw_smp.config").exists():
     edit_config(ksrc / "arch/wasm/configs/kw_smp.config", True)
-print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig, kw_smp.config")
+
+def patch_source(relpath, pattern, repl, label):
+    path = ksrc / relpath
+    if not path.exists():
+        print(f"warning: {relpath} non trovato, salto {label}")
+        return
+    text = path.read_text()
+    new, n = re.subn(pattern, repl, text, count=1, flags=re.M)
+    if n != 1:
+        print(f"warning: pattern {label} non trovato in {relpath}")
+        return
+    path.write_text(new)
+    print(f"patched: {relpath} ({label})")
+
+# Default kernel sicuri: Yama ptrace_scope=1 e kptr_restrict=2.
+patch_source(
+    "security/yama/yama_lsm.c",
+    r"^(\s*static\s+int\s+ptrace_scope\s*=\s*)[^;]+;",
+    r"\g<1>1;",
+    "ptrace_scope=1",
+)
+patch_source(
+    "kernel/kallsyms.c",
+    r"^(\s*int\s+kptr_restrict\s+__read_mostly)(?:\s*=\s*\d+)?;",
+    r"\1 = 2;",
+    "kptr_restrict=2",
+)
+print("kernel files modified: scripts/setlocalversion, arch/wasm/configs/kw_defconfig, kw_smp.config + source defaults")
 PY
 
 if [ -n "$(git -C "$ksrc" status --porcelain)" ]; then
-  git -C "$ksrc" add scripts/setlocalversion arch/wasm/configs/kw_defconfig arch/wasm/configs/kw_smp.config
+  git -C "$ksrc" add -A
   git -C "$ksrc" -c user.name=syzi -c user.email=syzi@localhost \
-    commit -m "syzi: clean release suffix and Yama/lockdown LSM" >/dev/null
+    commit -m "syzi: clean release suffix, LSM/network hardening and default sysctls" >/dev/null
   echo "commit creato in $ksrc (kw-arm64-user)"
 else
   echo "modifiche kernel già presenti: nessun nuovo commit"

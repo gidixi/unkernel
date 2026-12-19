@@ -242,6 +242,24 @@ git add kernel/patches/linux && git commit -m "syzi: kernel patch ..." && git pu
 Non modificare a mano `kernel/patches/linux/`: si esporta con
 `./kernel/build.sh patches` dal tree `vendor/src/linux-wasm-kernel`.
 
+## 7-bis. Opzioni di personalizzazione (`apply-custom.sh`)
+
+```bash
+SYZI_HEADLESS=1 ./syzi/apply-custom.sh        # toglie anche video/audio/BT/USB/DRM/input/virtio/shm/vsock
+SYZI_NO_USER_NS=1 ./syzi/apply-custom.sh      # disattiva CONFIG_USER_NS (niente bubblewrap/rootless)
+SYZI_NO_SYSRQ=1 ./syzi/apply-custom.sh        # disattiva CONFIG_MAGIC_SYSRQ
+```
+
+- `SYZI_HEADLESS=1` rimuove dalle config (senza toccare `NET/INET/UNIX/PACKET/KWNET`):
+  `BT*`, `SOUND*`, `SND*`, `USB*`, `FB*`, `DRM*`, `INPUT*`, `MEDIA*`, `VIDEO_KWCAM`,
+  `KWCAM`, `KWSND`, `KWBT`, `KWUSB`, `KWVIRTIO`, `KWSHM`, `KWVSOCK`, `KWFB`, `KWINPUT`.
+  Da provare prima con `node js/cli.ts`: console/exec potrebbero usare vsock in
+  qualche configurazione.
+- Le patch del sorgente includono anche i default **Yama `ptrace_scope=1`** e
+  **`kptr_restrict=2`** (`security/yama/yama_lsm.c`, `kernel/kallsyms.c`).
+- Se `check_config` segnala un'opzione scartata, va tolta dal frammento o corretta
+  la dipendenza; esempio: `CONFIG_DEVMEM`.
+
 ## 8. Pulizia / rebuild totale
 
 ```bash
