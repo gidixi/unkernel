@@ -84,8 +84,34 @@ Cosa cambia:
   - `CONFIG_SECURITY_YAMA=y`
   - `CONFIG_SECURITY_LOCKDOWN_LSM=y`
   - `CONFIG_LSM="landlock,yama,lockdown"`
+  - `# CONFIG_PROC_MEM_ALWAYS_FORCE is not set`
+  - `# CONFIG_COREDUMP is not set`
+  - `# CONFIG_BINFMT_MISC is not set`
+  - restano attivi `CONFIG_SECCOMP=y`, `CONFIG_SECCOMP_FILTER=y`,
+    `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_USER_NS=y` (già in `kw_defconfig`)
 - `kernel/build.sh`: default `KBUILD_BUILD_USER=sandbox`, `KBUILD_BUILD_HOST=localhost`
-  (già modificato nel fork; nessun `unkernel@unkernel` nel banner).
+  e cmdline del bundle `... lockdown=integrity` (già modificato nel fork;
+  nessun `unkernel@unkernel` nel banner).
+
+### Configurazioni di sicurezza coperte
+
+| Livello | Configurazione | Dove |
+|---|---|---|
+| Identità kernel | `uname(2)`/`/proc/version`/`/proc/sys/kernel/version`/`dmesg` → `6.1.0`, hostname `sandbox`, niente `7.3.8+`/`unkernel@unkernel` | patch kernel in `kernel/patches/linux/` + `apply-custom.sh` |
+| LSM | Yama (`ptrace_scope`), lockdown (`lockdown=integrity`), Landlock | `kw_defconfig` + cmdline bundle |
+| Seccomp | `CONFIG_SECCOMP_FILTER` (già nel kernel) + helper statico | `syzi/confine.c` → `syzi/build-confine.sh` → `syzi/confine-aarch64` |
+| NoNewPrivs | `prctl(PR_SET_NO_NEW_PRIVS)` + filtro syscall | `syzi/confine.c` |
+| Hardening opzioni | niente `PROC_MEM_ALWAYS_FORCE`, `COREDUMP`, `BINFMT_MISC` | `kw_defconfig` |
+| Sysctl/proc runtime | `ptrace_scope=1`, `dmesg_restrict=1`, `kptr_restrict=2`, `hidepid=2` | `syzi/guest-init-hardening.sh` (init root del guest) |
+| Utente/workspace | uid 1000, no sudo/doas, `/workspace` confinato, snapshot rotanti, API fs confinate, mascheramento `/etc` | già nel codice `syzi-server` |
+| Non possibile | TPM/IMA/SEV-SNP attestation | manca hardware virtuale nel runtime WASM |
+
+`syzi/confine.c` va compilato e copiato nel guest (es. `/usr/local/bin/syzi-confine`)
+e usato per lanciare i comandi dell'agente come incapsulamento
+(`syzi-confine /bin/sh -c '...'`); non è ancora cablato in `syzi-server`:
+va integrato in `sandbox.mjs`/immagine profilo in un secondo passo.
+`CONFIG_USER_NS` resta attivo per compatibilità (bubblewrap/rootless tools);
+se non serve lo si può spegnere in `kw_defconfig` riducendo la superficie.
 
 Se `kernel/build.sh` fallisce in `check_config` (una voce non compare in
 `.config`), significa che Kconfig ha scartato un'opzione per dipendenze mancanti:

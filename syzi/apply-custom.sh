@@ -45,6 +45,18 @@ os.chmod(sv, 0o755)
 cfg = ksrc / "arch/wasm/configs/kw_defconfig"
 ct = cfg.read_text()
 ct = ct.replace('CONFIG_DEFAULT_HOSTNAME="unkernel"', 'CONFIG_DEFAULT_HOSTNAME="sandbox"')
+# hardening: elimina opzioni discusse (self /proc/mem forzato, core dump, binfmt_misc)
+for old, new in (
+    ("CONFIG_PROC_MEM_ALWAYS_FORCE=y", "# CONFIG_PROC_MEM_ALWAYS_FORCE is not set"),
+    ("CONFIG_COREDUMP=y", "# CONFIG_COREDUMP is not set"),
+    ("CONFIG_BINFMT_MISC=y", "# CONFIG_BINFMT_MISC is not set"),
+):
+    if old in ct:
+        ct = ct.replace(old, new)
+    elif new not in ct:
+        if not ct.endswith("\n"):
+            ct += "\n"
+        ct += new + "\n"
 for line in (
     "CONFIG_SECURITY_YAMA=y",
     "CONFIG_SECURITY_LOCKDOWN_LSM=y",
